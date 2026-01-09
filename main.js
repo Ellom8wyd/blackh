@@ -184,8 +184,9 @@ class BlackHoleRenderer {
         const gl = this.gl;
 
         // Get shader sources from DOM
-        const vsSource = document.getElementById('vertexShader').textContent;
-        const fsSource = document.getElementById('fragmentShader').textContent;
+        // IMPORTANT: trim() removes leading whitespace so #version is on line 1
+        const vsSource = document.getElementById('vertexShader').textContent.trim();
+        const fsSource = document.getElementById('fragmentShader').textContent.trim();
 
         // Compile shaders
         const vs = this.compileShader(gl.VERTEX_SHADER, vsSource);
