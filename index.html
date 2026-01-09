@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Schwarzschild Black Hole with Accretion Disk</title>
+    <meta name="description" content="Interactive real-time Schwarzschild black hole renderer with relativistic accretion disk, gravitational lensing, and Doppler effects">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div id="app">
+        <!-- Main Canvas -->
+        <canvas id="glCanvas"></canvas>
+
+        <!-- Debug Overlay -->
+        <div id="debugOverlay" class="overlay">
+            <div class="overlay-title">Black Hole Parameters</div>
+            <div id="rsDisplay">r_s: -- m (-- km)</div>
+            <div id="iscoDisplay">ISCO: -- r_s</div>
+            <div id="cameraRDisplay">Camera: -- r_s</div>
+            <div id="fpsDisplay">FPS: --</div>
+            <div id="renderStatus">Status: Initializing...</div>
+        </div>
+
+        <!-- Control Panel -->
+        <div id="controlPanel" class="control-panel">
+            <h2>Controls</h2>
+
+            <!-- Presets -->
+            <div class="control-section">
+                <h3>Presets</h3>
+                <div class="preset-buttons">
+                    <button id="presetDemo" class="preset-btn active">GitHub Pages Demo</button>
+                    <button id="presetCloseup" class="preset-btn">Close-up Disk</button>
+                    <button id="presetDistant" class="preset-btn">Distant Observer</button>
+                </div>
+            </div>
+
+            <!-- Black Hole Mass -->
+            <div class="control-section">
+                <h3>Black Hole Mass</h3>
+                <label>
+                    Mass: <span id="massValue">10</span> M<sub>☉</sub>
+                    <input type="range" id="massSlider" min="-1" max="3" step="0.01" value="1">
+                </label>
+                <div class="hint">Log scale: 0.1 - 1000 M<sub>☉</sub></div>
+            </div>
+
+            <!-- Camera -->
+            <div class="control-section">
+                <h3>Camera</h3>
+                <label>
+                    Distance: <span id="distanceValue">100</span> r<sub>s</sub>
+                    <input type="range" id="distanceSlider" min="3" max="1000" step="1" value="100">
+                </label>
+                <label>
+                    FOV: <span id="fovValue">25</span>°
+                    <input type="range" id="fovSlider" min="5" max="120" step="1" value="25">
+                </label>
+                <label>
+                    Inclination: <span id="inclinationValue">75</span>°
+                    <input type="range" id="inclinationSlider" min="0" max="90" step="1" value="75">
+                </label>
+            </div>
+
+            <!-- Accretion Disk -->
+            <div class="control-section">
+                <h3>Accretion Disk</h3>
+                <label>
+                    Inner radius (r<sub>in</sub>): <span id="rinValue">3.0</span> r<sub>s</sub>
+                    <input type="number" id="rinInput" min="1.5" max="10" step="0.1" value="3.0">
+                </label>
+                <label>
+                    Outer radius (r<sub>out</sub>): <span id="routValue">100</span> r<sub>s</sub>
+                    <input type="number" id="routInput" min="5" max="500" step="1" value="100">
+                </label>
+                <label>
+                    Emissivity exponent (p): <span id="pValue">3.0</span>
+                    <input type="range" id="pSlider" min="1" max="5" step="0.1" value="3.0">
+                </label>
+            </div>
+
+            <!-- Relativistic Effects -->
+            <div class="control-section">
+                <h3>Relativistic Effects</h3>
+                <label class="toggle">
+                    <input type="checkbox" id="gravRedshiftToggle" checked>
+                    <span class="toggle-label">Gravitational Redshift</span>
+                </label>
+                <label class="toggle">
+                    <input type="checkbox" id="dopplerToggle" checked>
+                    <span class="toggle-label">Doppler Effect</span>
+                </label>
+            </div>
+
+            <!-- Rendering -->
+            <div class="control-section">
+                <h3>Rendering</h3>
+                <label>
+                    Quality:
+                    <select id="qualitySelect">
+                        <option value="low">Low (fast)</option>
+                        <option value="medium" selected>Medium</option>
+                        <option value="high">High (slow)</option>
+                        <option value="ultra">Ultra (very slow)</option>
+                    </select>
+                </label>
+                <label class="toggle">
+                    <input type="checkbox" id="showTrajectoriesToggle">
+                    <span class="toggle-label">Show Disk Trajectories</span>
+                </label>
+                <label class="toggle">
+                    <input type="checkbox" id="showDebugToggle" checked>
+                    <span class="toggle-label">Show Debug Overlay</span>
+                </label>
+            </div>
+
+            <!-- Actions -->
+            <div class="control-section">
+                <button id="resetBtn" class="action-btn">Reset View</button>
+                <button id="screenshotBtn" class="action-btn">Screenshot</button>
+            </div>
+        </div>
+
+        <!-- Toggle button for control panel -->
+        <button id="togglePanel" class="toggle-panel-btn">☰</button>
+    </div>
+
+    <!-- Vertex Shader -->
+    <script id="vertexShader" type="x-shader/x-vertex">
+        #version 300 es
+        in vec2 a_position;
+        out vec2 v_uv;
+
+        void main() {
+            v_uv = a_position * 0.5 + 0.5;
+            gl_Position = vec4(a_position, 0.0, 1.0);
+        }
+    </script>
+
+    <!-- Fragment Shader - Schwarzschild Ray Tracer -->
+    <script id="fragmentShader" type="x-shader/x-fragment">
+        #version 300 es
+        precision highp float;
+
+        in vec2 v_uv;
+        out vec4 fragColor;
+
+        // ============================================================
+        // PHYSICAL CONSTANTS (SI Units)
+        // ============================================================
+        // G = 6.67430e-11 m³ kg⁻¹ s⁻²
+        // c = 299792458 m s⁻¹
+        // M_sun = 1.98847e30 kg
+        //
+        // We work in geometric units where r is in units of r_s (Schwarzschild radius)
+        // r_s = 2GM/c²
+        // For numerical integration, we set r_s = 1 (unit of length)
+        // ============================================================
+
+        // Uniforms
+        uniform float u_time;
+        uniform vec2 u_resolution;
+        uniform float u_rs;           // Schwarzschild radius (normalized = 1.0)
+        uniform float u_cameraR;      // Camera distance in r_s
+        uniform float u_fov;          // Field of view in radians
+        uniform float u_inclination;  // Camera inclination (0 = pole, pi/2 = equator)
+        uniform float u_diskRin;      // Disk inner radius in r_s
+        uniform float u_diskRout;     // Disk outer radius in r_s
+        uniform float u_emissivityP;  // Emissivity power law exponent
+        uniform bool u_gravRedshift;  // Enable gravitational redshift
+        uniform bool u_doppler;       // Enable Doppler effect
+        uniform int u_maxSteps;       // Max integration steps
+        uniform float u_stepScale;    // Step size scale factor
+        uniform bool u_showTrajectories; // Debug trajectory visualization
+
+        const float PI = 3.14159265359;
+        const float ESCAPE_R = 1000.0;  // Escape threshold in r_s
+        const float MIN_STEP = 0.001;
+        const float MAX_STEP = 0.5;
+
+        // ============================================================
+        // SCHWARZSCHILD GEODESIC EQUATIONS
+        // ============================================================
+        // The Schwarzschild metric in spherical coordinates (c=G=1, r_s=1):
+        //   ds² = -(1-1/r)dt² + dr²/(1-1/r) + r²dθ² + r²sin²θ dφ²
+        //
+        // For null geodesics (photons), ds² = 0
+        //
+        // Conserved quantities:
+        //   E = (1 - 1/r) dt/dλ   (energy per unit mass)
+        //   L = r² sin²θ dφ/dλ   (angular momentum)
+        //   Q = r⁴(dθ/dλ)² + L²cot²θ  (Carter constant, reduces for Schwarzschild)
+        //
+        // First-order ODE system for photon position (r, θ, φ) and momenta (p_r, p_θ):
+        //   dr/dλ = (1 - 1/r) p_r
+        //   dθ/dλ = p_θ / r²
+        //   dφ/dλ = L / (r² sin²θ)
+        //   dp_r/dλ = L²(1-1/r)/(r⁴) - L²/(r³ sin²θ) × (something) + ...
+        //
+        // Simplified for equatorial orbits θ≈π/2:
+        //   dr/dλ = p_r
+        //   dφ/dλ = b/r²  where b = L/E is impact parameter
+        //   dp_r/dλ = b²(3/(2r⁴) - 1/r³)  (from effective potential V_eff)
+        //
+        // For 3D non-equatorial:
+        // We track position (r, θ, φ) and direction encoded via momenta.
+        // ============================================================
+
+        // State vector: (r, theta, phi, p_r, p_theta)
+        // p_phi is derived from angular momentum conservation
+
+        struct PhotonState {
+            float r;
+            float theta;
+            float phi;
+            float pr;      // dr/dlambda
+            float ptheta;  // r² dθ/dlambda
+        };
+
+        // ============================================================
+        // RK4 INTEGRATION OF PHOTON GEODESICS
+        // ============================================================
+        // We use 4th-order Runge-Kutta for accuracy:
+        //   k1 = h * f(t_n, y_n)
+        //   k2 = h * f(t_n + h/2, y_n + k1/2)
+        //   k3 = h * f(t_n + h/2, y_n + k2/2)
+        //   k4 = h * f(t_n + h, y_n + k3)
+        //   y_{n+1} = y_n + (k1 + 2k2 + 2k3 + k4)/6
+        //
+        // Step size heuristic: Δλ = min(0.02 * r, Δλ_max)
+        // Reason: Near the black hole (small r), spacetime curvature is large,
+        // requiring smaller steps. Far away, we can take larger steps.
+        // The 0.02 factor keeps ~50 steps per orbit at any radius.
+        // Δλ_max prevents overshooting when r is very large.
+        // ============================================================
+
+        // Compute derivatives for geodesic equations
+        // For Schwarzschild metric with angular momentum L and impact parameter b
+        void geodesicDerivatives(PhotonState s, float L, out PhotonState ds) {
+            float r = s.r;
+            float theta = s.theta;
+            float sinT = sin(theta);
+            float cosT = cos(theta);
+
+            // Avoid singularities
+            float sinT2 = max(sinT * sinT, 1e-10);
+            float r2 = r * r;
+            float r3 = r2 * r;
+            float r4 = r3 * r;
+
+            // Metric function f(r) = 1 - r_s/r = 1 - 1/r (in units r_s=1)
+            float f = 1.0 - 1.0/r;
+
+            // Position derivatives
+            ds.r = s.pr;
+            ds.theta = s.ptheta / r2;
+            ds.phi = L / (r2 * sinT2);
+
+            // Momentum derivatives (from geodesic equation)
+            // These come from Γ^μ_νρ p^ν p^ρ terms
+
+            // dp_r/dλ: includes contributions from effective potential
+            float L2 = L * L;
+            ds.pr = -0.5 / (r2 * f) * s.pr * s.pr
+                   + L2 * (1.0/(r3) - 1.5/(r4)) / sinT2
+                   + s.ptheta * s.ptheta * (f/r3 - 0.5/(r4))
+                   + 0.5/(r2) * s.pr * s.pr;
+
+            // Simplified effective potential derivative for radial motion
+            ds.pr = L2 * (1.0/r3 - 1.5/r4) + s.ptheta*s.ptheta/r3 - s.pr*s.pr/(2.0*r2*f);
+
+            // dp_theta/dλ: from angular motion
+            ds.ptheta = L2 * cosT / (r2 * sinT2 * sinT);
+        }
+
+        // Alternative: simpler but accurate geodesic for Schwarzschild
+        // Using effective potential formulation for equatorial + small θ variations
+        void geodesicSimple(PhotonState s, float b, float q, out PhotonState ds) {
+            float r = s.r;
+            float r2 = r * r;
+            float r3 = r2 * r;
+            float theta = s.theta;
+            float sinT = sin(theta);
+            float cosT = cos(theta);
+            float sinT2 = max(sinT * sinT, 1e-8);
+
+            float f = 1.0 - 1.0/r;  // 1 - r_s/r
+
+            // b = impact parameter (L/E)
+            // q = Carter constant analog (for θ motion)
+            float b2 = b * b;
+
+            // dr/dλ
+            ds.r = s.pr;
+
+            // dθ/dλ
+            ds.theta = s.ptheta / r2;
+
+            // dφ/dλ
+            ds.phi = b / (r2 * sinT2);
+
+            // dp_r/dλ from effective potential
+            // V_eff = (1-1/r)(b²/r² + q/r²)
+            // dp_r/dλ = -dV_eff/dr
+            ds.pr = b2 * (1.0/r3 - 1.5/(r2*r2)) + s.ptheta*s.ptheta/r3;
+
+            // dp_theta/dλ for θ oscillations
+            ds.ptheta = b2 * cosT / (r2 * sinT * sinT2);
+        }
+
+        // RK4 step
+        PhotonState rk4Step(PhotonState s, float b, float q, float h) {
+            PhotonState k1, k2, k3, k4;
+            PhotonState temp;
+
+            // k1
+            geodesicSimple(s, b, q, k1);
+
+            // k2
+            temp.r = s.r + 0.5*h*k1.r;
+            temp.theta = s.theta + 0.5*h*k1.theta;
+            temp.phi = s.phi + 0.5*h*k1.phi;
+            temp.pr = s.pr + 0.5*h*k1.pr;
+            temp.ptheta = s.ptheta + 0.5*h*k1.ptheta;
+            geodesicSimple(temp, b, q, k2);
+
+            // k3
+            temp.r = s.r + 0.5*h*k2.r;
+            temp.theta = s.theta + 0.5*h*k2.theta;
+            temp.phi = s.phi + 0.5*h*k2.phi;
+            temp.pr = s.pr + 0.5*h*k2.pr;
+            temp.ptheta = s.ptheta + 0.5*h*k2.ptheta;
+            geodesicSimple(temp, b, q, k3);
+
+            // k4
+            temp.r = s.r + h*k3.r;
+            temp.theta = s.theta + h*k3.theta;
+            temp.phi = s.phi + h*k3.phi;
+            temp.pr = s.pr + h*k3.pr;
+            temp.ptheta = s.ptheta + h*k3.ptheta;
+            geodesicSimple(temp, b, q, k4);
+
+            // Combine
+            PhotonState result;
+            result.r = s.r + h*(k1.r + 2.0*k2.r + 2.0*k3.r + k4.r)/6.0;
+            result.theta = s.theta + h*(k1.theta + 2.0*k2.theta + 2.0*k3.theta + k4.theta)/6.0;
+            result.phi = s.phi + h*(k1.phi + 2.0*k2.phi + 2.0*k3.phi + k4.phi)/6.0;
+            result.pr = s.pr + h*(k1.pr + 2.0*k2.pr + 2.0*k3.pr + k4.pr)/6.0;
+            result.ptheta = s.ptheta + h*(k1.ptheta + 2.0*k2.ptheta + 2.0*k3.ptheta + k4.ptheta)/6.0;
+
+            return result;
+        }
+
+        // ============================================================
+        // ACCRETION DISK MODEL
+        // ============================================================
+        // Geometry: thin disk at θ = π/2 (equatorial plane)
+        // Extends from r_in (default ISCO = 3r_s) to r_out
+        //
+        // Local emissivity: I_em(r) ∝ r^{-p} (Novikov-Thorne inspired, p≈3)
+        //
+        // Relativistic corrections:
+        // 1. Gravitational redshift: g_grav = √(1 - r_s/r)
+        //    This is the redshift factor for a static observer at radius r.
+        //    Limitation: This is exact for static emitters; the disk orbits.
+        //
+        // 2. Orbital velocity (Keplerian approximation):
+        //    v = √(GM/r) = √(r_s/(2r)) c in geometric units
+        //    v/c = √(1/(2r)) for r in units of r_s
+        //    Note: This is Newtonian; valid for r >> r_s (r > 3-6 r_s acceptable)
+        //
+        // 3. Doppler factor:
+        //    D = 1 / [γ (1 - v⃗·n̂/c)]
+        //    where γ = 1/√(1-v²/c²), n̂ is photon direction
+        //    Approaching side (v·n > 0): D > 1 → blueshift
+        //    Receding side (v·n < 0): D < 1 → redshift
+        //
+        // 4. Total frequency ratio: g_total = g_grav × D
+        //    Observed intensity scales as I_obs = g_total^4 × I_em (for optically thin)
+        //    We use I_obs = g_total^3 × I_em (surface brightness transformation)
+        // ============================================================
+
+        // Procedural disk texture - creates hot plasma appearance
+        float diskTexture(float r, float phi, float time) {
+            // Base radial gradient (hotter toward center)
+            float radialGrad = 1.0 / pow(r / u_diskRin, 0.5);
+
+            // Spiral arm structure
+            float spiral1 = sin(phi * 3.0 - log(r) * 5.0 + time * 0.3);
+            float spiral2 = sin(phi * 7.0 + log(r) * 3.0 - time * 0.2);
+
+            // Turbulent noise approximation
+            float noise = fract(sin(dot(vec2(r*10.0, phi*5.0), vec2(12.9898, 78.233))) * 43758.5453);
+            float noise2 = fract(sin(dot(vec2(r*20.0, phi*10.0), vec2(45.233, 97.123))) * 23421.631);
+
+            // Combine for texture
+            float tex = radialGrad * (0.7 + 0.2*spiral1 + 0.1*spiral2 + 0.1*noise);
+            return clamp(tex, 0.0, 2.0);
+        }
+
+        // Blackbody-inspired color from temperature
+        vec3 temperatureToColor(float temp) {
+            // temp is normalized (1.0 = reference temperature)
+            // Map to approximate blackbody colors
+            temp = clamp(temp, 0.1, 4.0);
+
+            vec3 color;
+            if (temp < 0.5) {
+                // Cool: dark red to red
+                color = vec3(temp * 2.0, 0.0, 0.0);
+            } else if (temp < 1.0) {
+                // Warm: red to orange to yellow
+                float t = (temp - 0.5) * 2.0;
+                color = vec3(1.0, t * 0.8, t * 0.3);
+            } else if (temp < 2.0) {
+                // Hot: yellow to white
+                float t = temp - 1.0;
+                color = vec3(1.0, 0.8 + t * 0.2, 0.3 + t * 0.7);
+            } else {
+                // Very hot: white to blue-white
+                float t = min((temp - 2.0) / 2.0, 1.0);
+                color = vec3(1.0 - t * 0.3, 1.0 - t * 0.1, 1.0);
+            }
+
+            return color;
+        }
+
+        // Get disk color at position with relativistic effects
+        vec3 getDiskColor(float r, float phi, vec3 photonDir, float time) {
+            // Base emissivity from power law
+            float emissivity = pow(u_diskRin / r, u_emissivityP);
+
+            // Add texture
+            float tex = diskTexture(r, phi, time);
+            emissivity *= tex;
+
+            // Base temperature (arbitrary scale, hotter at inner edge)
+            float baseTemp = pow(u_diskRin / r, 0.75);
+
+            // Relativistic corrections
+            float gTotal = 1.0;
+
+            // 1. Gravitational redshift: g_grav = √(1 - 1/r)
+            if (u_gravRedshift && r > 1.0) {
+                float gGrav = sqrt(1.0 - 1.0/r);
+                gTotal *= gGrav;
+            }
+
+            // 2. Doppler effect
+            if (u_doppler) {
+                // Keplerian orbital velocity v/c = √(1/(2r))
+                float vOverC = sqrt(0.5 / r);
+
+                // Velocity direction: tangent to circular orbit (φ direction)
+                // In the local frame at (r, θ=π/2, φ), velocity is in +φ direction
+                // v⃗ = v * φ̂ where φ̂ = (-sin(φ), cos(φ), 0) in Cartesian
+
+                // Photon propagation direction projected onto disk plane
+                // We need v⃗·k̂ where k̂ is photon direction
+
+                // For disk at θ=π/2, orbital velocity is tangential
+                vec3 velocity = vOverC * vec3(-sin(phi), cos(phi), 0.0);
+
+                // Dot product with photon direction
+                float vDotK = dot(velocity, normalize(photonDir));
+
+                // Lorentz factor
+                float gamma = 1.0 / sqrt(1.0 - vOverC * vOverC);
+
+                // Doppler factor: D = 1 / [γ(1 - v·k̂)]
+                // Note: photonDir points FROM camera, so we flip sign for standard convention
+                float D = 1.0 / (gamma * (1.0 + vDotK));
+                gTotal *= D;
+            }
+
+            // Apply frequency shift to temperature
+            float observedTemp = baseTemp * gTotal;
+
+            // Intensity transformation: I_obs ∝ g^3 × I_em (relativistic beaming)
+            float intensityFactor = pow(max(gTotal, 0.01), 3.0);
+
+            // Get color from temperature
+            vec3 color = temperatureToColor(observedTemp);
+
+            // Apply intensity
+            color *= emissivity * intensityFactor * 1.5;
+
+            return color;
+        }
+
+        // ============================================================
+        // STARFIELD BACKGROUND
+        // ============================================================
+        vec3 getStarfield(vec3 dir) {
+            // Procedural stars
+            vec3 color = vec3(0.0);
+
+            // Background gradient (Milky Way approximation)
+            float galacticPlane = exp(-abs(dir.z) * 3.0);
+            color += vec3(0.02, 0.02, 0.04) * galacticPlane;
+
+            // Stars (using noise)
+            float starDensity = 500.0;
+            vec3 starCoord = dir * starDensity;
+            vec3 starCell = floor(starCoord);
+            vec3 starFrac = fract(starCoord);
+
+            // Hash for star position within cell
+            float hash = fract(sin(dot(starCell, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+            float hash2 = fract(sin(dot(starCell, vec3(269.5, 183.3, 246.1))) * 23421.631);
+            float hash3 = fract(sin(dot(starCell, vec3(419.2, 371.9, 128.5))) * 85734.123);
+
+            // Star probability
+            if (hash > 0.98) {
+                vec3 starPos = vec3(hash2, hash3, fract(hash*12.345));
+                float dist = length(starFrac - starPos);
+                float brightness = smoothstep(0.1, 0.0, dist) * (0.5 + hash * 0.5);
+
+                // Star color variation
+                vec3 starColor = mix(vec3(1.0, 0.9, 0.8), vec3(0.8, 0.9, 1.0), hash2);
+                color += starColor * brightness * 2.0;
+            }
+
+            return color;
+        }
+
+        // ============================================================
+        // MAIN RAY TRACING
+        // ============================================================
+        void main() {
+            // Normalized device coordinates
+            vec2 ndc = v_uv * 2.0 - 1.0;
+            float aspectRatio = u_resolution.x / u_resolution.y;
+            ndc.x *= aspectRatio;
+
+            // Camera setup
+            float tanFov = tan(u_fov * 0.5);
+
+            // Camera position in spherical coords
+            float camR = u_cameraR;
+            float camTheta = u_inclination;  // From pole (0) to equator (π/2)
+            float camPhi = 0.0;
+
+            // Camera position in Cartesian
+            vec3 camPos = camR * vec3(
+                sin(camTheta) * cos(camPhi),
+                sin(camTheta) * sin(camPhi),
+                cos(camTheta)
+            );
+
+            // Camera basis vectors (looking toward origin)
+            vec3 camForward = normalize(-camPos);
+            vec3 camRight = normalize(cross(camForward, vec3(0.0, 0.0, 1.0)));
+            if (length(cross(camForward, vec3(0.0, 0.0, 1.0))) < 0.01) {
+                camRight = vec3(1.0, 0.0, 0.0);
+            }
+            vec3 camUp = cross(camRight, camForward);
+
+            // Ray direction
+            vec3 rayDir = normalize(camForward + tanFov * (ndc.x * camRight + ndc.y * camUp));
+
+            // ============================================================
+            // BACKWARD RAY TRACING
+            // ============================================================
+            // For each pixel:
+            // 1. Create initial photon with position = camera, direction = rayDir
+            // 2. Integrate geodesic backward in time (toward the source)
+            // 3. Check termination:
+            //    - r > r_escape → sample starfield
+            //    - r ≤ r_s (1.0 in our units) → event horizon (black)
+            //    - crosses disk plane → compute disk color
+            //    - max_steps → fallback
+            // ============================================================
+
+            // Convert to spherical coordinates
+            float r = length(camPos);
+            float theta = acos(camPos.z / r);
+            float phi = atan(camPos.y, camPos.x);
+
+            // Initial momenta from ray direction
+            // Project rayDir onto local spherical basis
+            vec3 rHat = normalize(camPos);
+            vec3 thetaHat = vec3(cos(theta)*cos(phi), cos(theta)*sin(phi), -sin(theta));
+            vec3 phiHat = vec3(-sin(phi), cos(phi), 0.0);
+
+            float pr = dot(rayDir, rHat);
+            float ptheta = dot(rayDir, thetaHat) * r;
+            float pphi = dot(rayDir, phiHat) * r * sin(theta);
+
+            // Compute conserved impact parameter
+            // b = L/E ≈ r sin(θ) × component of ray perpendicular to radial direction
+            float perpComponent = sqrt(1.0 - pr*pr);
+            float b = r * perpComponent;
+            float q = ptheta;  // Simplified Carter constant analog
+
+            // Initialize photon state
+            PhotonState state;
+            state.r = r;
+            state.theta = theta;
+            state.phi = phi;
+            state.pr = pr;
+            state.ptheta = ptheta;
+
+            // Trace ray
+            vec3 color = vec3(0.0);
+            bool hitDisk = false;
+            bool hitHorizon = false;
+            float prevTheta = state.theta;
+            int trajectorySteps = 0;
+
+            for (int i = 0; i < 2000; i++) {
+                if (i >= u_maxSteps) break;
+
+                // Adaptive step size: Δλ = min(0.02 * r, Δλ_max)
+                // Smaller steps near the black hole where curvature is larger
+                float stepSize = min(0.02 * state.r, MAX_STEP) * u_stepScale;
+                stepSize = max(stepSize, MIN_STEP);
+
+                // RK4 integration step
+                PhotonState newState = rk4Step(state, b, q, stepSize);
+
+                // ============================================================
+                // Check for disk crossing
+                // Disk is at θ = π/2. Check if ray crossed this plane.
+                // ============================================================
+                float diskTheta = PI * 0.5;
+                bool crossedDisk = (prevTheta - diskTheta) * (newState.theta - diskTheta) < 0.0 ||
+                                   abs(newState.theta - diskTheta) < 0.001;
+
+                if (crossedDisk && newState.r > u_diskRin && newState.r < u_diskRout && !hitDisk) {
+                    // Interpolate to disk plane for accurate position
+                    float t = (diskTheta - prevTheta) / (newState.theta - prevTheta + 0.0001);
+                    t = clamp(t, 0.0, 1.0);
+                    float diskR = mix(state.r, newState.r, t);
+                    float diskPhi = mix(state.phi, newState.phi, t);
+
+                    if (diskR > u_diskRin && diskR < u_diskRout) {
+                        // Compute photon direction at disk
+                        vec3 photonDir = vec3(
+                            sin(newState.theta) * cos(newState.phi),
+                            sin(newState.theta) * sin(newState.phi),
+                            cos(newState.theta)
+                        ) * newState.pr;
+
+                        color = getDiskColor(diskR, diskPhi, photonDir, u_time);
+                        hitDisk = true;
+                    }
+                }
+
+                prevTheta = state.theta;
+                state = newState;
+                trajectorySteps = i;
+
+                // Check termination conditions
+
+                // Hit event horizon (r ≤ r_s = 1.0)
+                if (state.r <= 1.001) {
+                    hitHorizon = true;
+                    break;
+                }
+
+                // Escaped to infinity
+                if (state.r > ESCAPE_R) {
+                    if (!hitDisk) {
+                        // Sample starfield
+                        vec3 finalDir = vec3(
+                            sin(state.theta) * cos(state.phi),
+                            sin(state.theta) * sin(state.phi),
+                            cos(state.theta)
+                        );
+                        color = getStarfield(finalDir);
+                    }
+                    break;
+                }
+
+                // Prevent theta from going out of bounds
+                if (state.theta < 0.01) state.theta = 0.01;
+                if (state.theta > PI - 0.01) state.theta = PI - 0.01;
+            }
+
+            // Event horizon: pure black
+            if (hitHorizon && !hitDisk) {
+                color = vec3(0.0);
+            }
+
+            // Debug trajectory visualization
+            if (u_showTrajectories && !hitDisk && !hitHorizon) {
+                float trajVis = float(trajectorySteps) / float(u_maxSteps);
+                color = mix(color, vec3(0.0, trajVis, 1.0 - trajVis), 0.3);
+            }
+
+            // Tone mapping (simple Reinhard)
+            color = color / (1.0 + color);
+
+            // Gamma correction
+            color = pow(color, vec3(1.0/2.2));
+
+            fragColor = vec4(color, 1.0);
+        }
+    </script>
+
+    <!-- Load main application -->
+    <script type="module" src="main.js"></script>
+</body>
+</html>

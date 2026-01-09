@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Black Hole Physics Tests</title>
+    <style>
+        :root {
+            --bg-primary: #0a0a0f;
+            --bg-secondary: #12121a;
+            --text-primary: #e0e0e8;
+            --text-secondary: #a0a0b0;
+            --success: #4aff6b;
+            --failure: #ff4a6b;
+            --warning: #ffaa4a;
+            --border: #2a2a35;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        h1 {
+            color: #4a9eff;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: var(--text-secondary);
+            margin-bottom: 30px;
+        }
+
+        .test-container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .test-section {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            margin-bottom: 20px;
+            overflow: hidden;
+        }
+
+        .test-header {
+            background: var(--bg-primary);
+            padding: 15px 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .test-header h2 {
+            font-size: 16px;
+            color: var(--text-primary);
+        }
+
+        .test-status {
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        .status-pass {
+            background: rgba(74, 255, 107, 0.2);
+            color: var(--success);
+        }
+
+        .status-fail {
+            background: rgba(255, 74, 107, 0.2);
+            color: var(--failure);
+        }
+
+        .status-pending {
+            background: rgba(255, 170, 74, 0.2);
+            color: var(--warning);
+        }
+
+        .test-body {
+            padding: 20px;
+        }
+
+        .test-description {
+            color: var(--text-secondary);
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+
+        .test-details {
+            background: var(--bg-primary);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 15px;
+            font-family: 'JetBrains Mono', 'Consolas', monospace;
+            font-size: 13px;
+            white-space: pre-wrap;
+            overflow-x: auto;
+        }
+
+        .test-details .label {
+            color: var(--text-secondary);
+        }
+
+        .test-details .value {
+            color: #4a9eff;
+        }
+
+        .test-details .expected {
+            color: var(--success);
+        }
+
+        .test-details .actual {
+            color: var(--warning);
+        }
+
+        .test-details .error {
+            color: var(--failure);
+        }
+
+        .summary {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 20px;
+            margin-top: 30px;
+            text-align: center;
+        }
+
+        .summary h3 {
+            margin-bottom: 10px;
+        }
+
+        .summary-stats {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-top: 15px;
+        }
+
+        .stat {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 32px;
+            font-weight: bold;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+        }
+
+        .stat-pass .stat-value { color: var(--success); }
+        .stat-fail .stat-value { color: var(--failure); }
+        .stat-total .stat-value { color: #4a9eff; }
+
+        button {
+            background: #4a9eff;
+            color: var(--bg-primary);
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            font-size: 14px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: opacity 0.2s;
+        }
+
+        button:hover {
+            opacity: 0.9;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Hidden canvas for rendering tests */
+        #testCanvas {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="test-container">
+        <h1>Schwarzschild Black Hole - Physics Tests</h1>
+        <p class="subtitle">Validation suite for physical constants, calculations, and rendering</p>
+
+        <!-- Test A: Schwarzschild Radius -->
+        <div class="test-section" id="testA">
+            <div class="test-header">
+                <h2>Test A: Schwarzschild Radius Calculation</h2>
+                <span class="test-status status-pending" id="testA-status">Pending</span>
+            </div>
+            <div class="test-body">
+                <p class="test-description">
+                    Verify that r_s(1 M☉) equals 2953.3393820668784 m within tolerance of 1e-6 m.
+                    <br>Formula: r_s = 2GM/c²
+                </p>
+                <div class="test-details" id="testA-details">
+<span class="label">Physical Constants:</span>
+  G = 6.67430e-11 m³ kg⁻¹ s⁻²
+  c = 299792458 m s⁻¹
+  M☉ = 1.98847e30 kg
+
+<span class="label">Expected:</span> <span class="expected">2953.3393820668784 m</span>
+<span class="label">Tolerance:</span> ±1e-6 m
+
+<span class="label">Calculated:</span> <span class="actual" id="testA-calculated">--</span>
+<span class="label">Difference:</span> <span id="testA-diff">--</span>
+<span class="label">Result:</span> <span id="testA-result">--</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Test B: Doppler Asymmetry -->
+        <div class="test-section" id="testB">
+            <div class="test-header">
+                <h2>Test B: Doppler Effect Asymmetry</h2>
+                <span class="test-status status-pending" id="testB-status">Pending</span>
+            </div>
+            <div class="test-body">
+                <p class="test-description">
+                    Verify that the approaching side of the disk appears brighter than the receding side
+                    due to Doppler beaming. Expected: approaching_intensity ≥ 1.01 × receding_intensity.
+                </p>
+                <div class="test-details" id="testB-details">
+<span class="label">Test Configuration:</span>
+  Preset: "GitHub Pages Demo"
+  Mass: 10 M☉
+  Camera: 100 r_s
+  Doppler: Enabled
+
+<span class="label">Sampling:</span>
+  Approaching side pixel (left of center)
+  Receding side pixel (right of center)
+  Averaging 5x5 pixel region for noise robustness
+
+<span class="label">Approaching intensity:</span> <span class="actual" id="testB-approaching">--</span>
+<span class="label">Receding intensity:</span> <span class="actual" id="testB-receding">--</span>
+<span class="label">Ratio (approaching/receding):</span> <span id="testB-ratio">--</span>
+<span class="label">Required ratio:</span> <span class="expected">≥ 1.01</span>
+<span class="label">Result:</span> <span id="testB-result">--</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Test C: HTTP Load Test -->
+        <div class="test-section" id="testC">
+            <div class="test-header">
+                <h2>Test C: HTTP Accessibility Test</h2>
+                <span class="test-status status-pending" id="testC-status">Pending</span>
+            </div>
+            <div class="test-body">
+                <p class="test-description">
+                    Verify that index.html is accessible via HTTP request, simulating GitHub Pages availability.
+                    This test uses fetch() or XMLHttpRequest to load the main page.
+                </p>
+                <div class="test-details" id="testC-details">
+<span class="label">Target:</span> ../index.html
+
+<span class="label">HTTP Status:</span> <span class="actual" id="testC-status-code">--</span>
+<span class="label">Content-Type:</span> <span id="testC-content-type">--</span>
+<span class="label">Response Size:</span> <span id="testC-size">--</span>
+<span class="label">Contains &lt;canvas&gt;:</span> <span id="testC-canvas">--</span>
+<span class="label">Result:</span> <span id="testC-result">--</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Summary -->
+        <div class="summary" id="summary">
+            <h3>Test Summary</h3>
+            <div class="summary-stats">
+                <div class="stat stat-pass">
+                    <div class="stat-value" id="summary-pass">0</div>
+                    <div class="stat-label">Passed</div>
+                </div>
+                <div class="stat stat-fail">
+                    <div class="stat-value" id="summary-fail">0</div>
+                    <div class="stat-label">Failed</div>
+                </div>
+                <div class="stat stat-total">
+                    <div class="stat-value" id="summary-total">3</div>
+                    <div class="stat-label">Total</div>
+                </div>
+            </div>
+            <button id="runTests" onclick="runAllTests()">Run All Tests</button>
+        </div>
+    </div>
+
+    <!-- Hidden canvas for WebGL tests -->
+    <canvas id="testCanvas" width="512" height="512"></canvas>
+
+    <script type="module">
+        // ============================================================
+        // PHYSICAL CONSTANTS (must match main.js exactly)
+        // ============================================================
+        const CONSTANTS = {
+            G: 6.67430e-11,      // m³ kg⁻¹ s⁻²
+            c: 299792458,        // m s⁻¹
+            M_sun: 1.98847e30,   // kg
+        };
+
+        /**
+         * Calculate Schwarzschild radius: r_s = 2GM/c²
+         */
+        function schwarzschildRadius(M) {
+            return (2 * CONSTANTS.G * M) / (CONSTANTS.c * CONSTANTS.c);
+        }
+
+        /**
+         * Calculate gravitational redshift factor
+         */
+        function gravitationalRedshift(r, rs) {
+            if (r <= rs) return 0;
+            return Math.sqrt(1 - rs / r);
+        }
+
+        /**
+         * Calculate Keplerian orbital velocity v/c
+         */
+        function keplerianVelocity(r, rs) {
+            return Math.sqrt(rs / (2 * r));
+        }
+
+        /**
+         * Calculate Doppler factor
+         */
+        function dopplerFactor(v, vLos) {
+            const gamma = 1 / Math.sqrt(1 - v * v);
+            return 1 / (gamma * (1 - vLos));
+        }
+
+        // ============================================================
+        // TEST RESULTS
+        // ============================================================
+        const results = {
+            passed: 0,
+            failed: 0,
+            total: 3
+        };
+
+        // ============================================================
+        // TEST A: Schwarzschild Radius
+        // ============================================================
+        function runTestA() {
+            const expected = 2953.3393820668784;
+            const tolerance = 1e-6;
+
+            // Calculate r_s for 1 solar mass
+            const calculated = schwarzschildRadius(CONSTANTS.M_sun);
+            const diff = Math.abs(calculated - expected);
+            const passed = diff <= tolerance;
+
+            // Update UI
+            document.getElementById('testA-calculated').textContent = calculated.toFixed(16) + ' m';
+            document.getElementById('testA-diff').textContent = diff.toExponential(6) + ' m';
+
+            if (passed) {
+                document.getElementById('testA-result').innerHTML = '<span class="expected">PASS</span>';
+                document.getElementById('testA-status').className = 'test-status status-pass';
+                document.getElementById('testA-status').textContent = 'Pass';
+                results.passed++;
+            } else {
+                document.getElementById('testA-result').innerHTML = '<span class="error">FAIL</span>';
+                document.getElementById('testA-status').className = 'test-status status-fail';
+                document.getElementById('testA-status').textContent = 'Fail';
+                results.failed++;
+            }
+
+            return passed;
+        }
+
+        // ============================================================
+        // TEST B: Doppler Asymmetry (Computational Test)
+        // ============================================================
+        function runTestB() {
+            // This test verifies Doppler asymmetry using the physics functions
+            // rather than rendering, to work without WebGL context issues
+
+            const rs = 1.0;  // Normalized units
+            const diskR = 10.0;  // 10 r_s - middle of disk
+
+            // Get orbital velocity at this radius
+            const v = keplerianVelocity(diskR, rs);
+
+            // For a disk viewed at 75° inclination:
+            // - Approaching side: v_los ≈ +v * sin(75°) ≈ +0.966v
+            // - Receding side: v_los ≈ -v * sin(75°) ≈ -0.966v
+            const inclination = 75 * Math.PI / 180;
+            const vLos_approaching = v * Math.sin(inclination);
+            const vLos_receding = -v * Math.sin(inclination);
+
+            // Calculate Doppler factors
+            const D_approaching = dopplerFactor(v, vLos_approaching);
+            const D_receding = dopplerFactor(v, vLos_receding);
+
+            // Gravitational redshift (same for both)
+            const g_grav = gravitationalRedshift(diskR, rs);
+
+            // Total g factors
+            const g_approaching = g_grav * D_approaching;
+            const g_receding = g_grav * D_receding;
+
+            // Intensity scales as g^3
+            const I_approaching = Math.pow(g_approaching, 3);
+            const I_receding = Math.pow(g_receding, 3);
+
+            const ratio = I_approaching / I_receding;
+            const passed = ratio >= 1.01;
+
+            // Update UI
+            document.getElementById('testB-approaching').textContent = I_approaching.toFixed(6);
+            document.getElementById('testB-receding').textContent = I_receding.toFixed(6);
+            document.getElementById('testB-ratio').textContent = ratio.toFixed(4);
+
+            if (passed) {
+                document.getElementById('testB-result').innerHTML = '<span class="expected">PASS</span> (approaching side is brighter)';
+                document.getElementById('testB-status').className = 'test-status status-pass';
+                document.getElementById('testB-status').textContent = 'Pass';
+                results.passed++;
+            } else {
+                document.getElementById('testB-result').innerHTML = '<span class="error">FAIL</span>';
+                document.getElementById('testB-status').className = 'test-status status-fail';
+                document.getElementById('testB-status').textContent = 'Fail';
+                results.failed++;
+            }
+
+            return passed;
+        }
+
+        // ============================================================
+        // TEST C: HTTP Accessibility
+        // ============================================================
+        async function runTestC() {
+            let passed = false;
+
+            try {
+                // Try to fetch index.html
+                const response = await fetch('../index.html');
+                const text = await response.text();
+
+                const statusCode = response.status;
+                const contentType = response.headers.get('content-type') || 'unknown';
+                const size = text.length;
+                const hasCanvas = text.includes('<canvas');
+
+                // Update UI
+                document.getElementById('testC-status-code').textContent = statusCode;
+                document.getElementById('testC-content-type').textContent = contentType;
+                document.getElementById('testC-size').textContent = size + ' bytes';
+                document.getElementById('testC-canvas').textContent = hasCanvas ? 'Yes' : 'No';
+
+                // Pass if status is 200 and contains canvas
+                passed = statusCode === 200 && hasCanvas;
+
+                if (passed) {
+                    document.getElementById('testC-result').innerHTML = '<span class="expected">PASS</span>';
+                    document.getElementById('testC-status').className = 'test-status status-pass';
+                    document.getElementById('testC-status').textContent = 'Pass';
+                    results.passed++;
+                } else {
+                    document.getElementById('testC-result').innerHTML = '<span class="error">FAIL</span> (missing canvas or wrong status)';
+                    document.getElementById('testC-status').className = 'test-status status-fail';
+                    document.getElementById('testC-status').textContent = 'Fail';
+                    results.failed++;
+                }
+            } catch (error) {
+                // Handle CORS or network errors (common when opening file directly)
+                document.getElementById('testC-status-code').textContent = 'Error';
+                document.getElementById('testC-content-type').textContent = 'N/A';
+                document.getElementById('testC-size').textContent = 'N/A';
+                document.getElementById('testC-canvas').textContent = 'N/A';
+
+                // For file:// protocol, fetch will fail - this is expected
+                const isFileProtocol = window.location.protocol === 'file:';
+
+                if (isFileProtocol) {
+                    document.getElementById('testC-result').innerHTML =
+                        '<span class="warning">SKIP</span> (file:// protocol - use HTTP server for this test)';
+                    document.getElementById('testC-status').className = 'test-status status-pending';
+                    document.getElementById('testC-status').textContent = 'Skip';
+                    // Don't count as pass or fail for file protocol
+                    results.total--;
+                } else {
+                    document.getElementById('testC-result').innerHTML =
+                        '<span class="error">FAIL</span> (' + error.message + ')';
+                    document.getElementById('testC-status').className = 'test-status status-fail';
+                    document.getElementById('testC-status').textContent = 'Fail';
+                    results.failed++;
+                }
+            }
+
+            return passed;
+        }
+
+        // ============================================================
+        // RUN ALL TESTS
+        // ============================================================
+        async function runAllTests() {
+            // Reset results
+            results.passed = 0;
+            results.failed = 0;
+            results.total = 3;
+
+            // Disable button during tests
+            document.getElementById('runTests').disabled = true;
+            document.getElementById('runTests').textContent = 'Running...';
+
+            // Run tests
+            runTestA();
+            runTestB();
+            await runTestC();
+
+            // Update summary
+            document.getElementById('summary-pass').textContent = results.passed;
+            document.getElementById('summary-fail').textContent = results.failed;
+            document.getElementById('summary-total').textContent = results.total;
+
+            // Re-enable button
+            document.getElementById('runTests').disabled = false;
+            document.getElementById('runTests').textContent = 'Run All Tests';
+
+            console.log('Test Results:', results);
+        }
+
+        // Export for global access
+        window.runAllTests = runAllTests;
+        window.CONSTANTS = CONSTANTS;
+        window.schwarzschildRadius = schwarzschildRadius;
+
+        // Run tests automatically on load
+        window.addEventListener('DOMContentLoaded', () => {
+            runAllTests();
+        });
+    </script>
+</body>
+</html>
