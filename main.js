@@ -180,13 +180,28 @@ class BlackHoleRenderer {
         window.addEventListener('resize', () => this.resize());
     }
 
+    // Clean shader source: remove HTML indentation while preserving code structure
+    cleanShaderSource(source) {
+        const lines = source.split('\n');
+        // Find minimum indentation (ignoring empty lines)
+        let minIndent = Infinity;
+        for (const line of lines) {
+            if (line.trim().length > 0) {
+                const indent = line.match(/^(\s*)/)[1].length;
+                minIndent = Math.min(minIndent, indent);
+            }
+        }
+        if (minIndent === Infinity) minIndent = 0;
+        // Remove that indentation from all lines
+        return lines.map(line => line.slice(minIndent)).join('\n').trim();
+    }
+
     setupShaders() {
         const gl = this.gl;
 
-        // Get shader sources from DOM
-        // IMPORTANT: trim() removes leading whitespace so #version is on line 1
-        const vsSource = document.getElementById('vertexShader').textContent.trim();
-        const fsSource = document.getElementById('fragmentShader').textContent.trim();
+        // Get shader sources from DOM and clean HTML indentation
+        const vsSource = this.cleanShaderSource(document.getElementById('vertexShader').textContent);
+        const fsSource = this.cleanShaderSource(document.getElementById('fragmentShader').textContent);
 
         // Compile shaders
         const vs = this.compileShader(gl.VERTEX_SHADER, vsSource);
